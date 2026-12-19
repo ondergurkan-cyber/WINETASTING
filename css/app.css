@@ -1038,3 +1038,27 @@ html, body { overflow-x: clip; }
 .wl.sorting .wrow.dragging { transition: none; z-index: 5; }
 .wrow.dragging .wine-card { box-shadow: 0 18px 34px -12px rgba(43, 29, 23, .45); border-color: var(--copper); }
 @media (prefers-reduced-motion: reduce) { .wrow .wine-card, .wl.sorting .wrow { transition: none; } }
+
+/* Add wine list */
+.wl-import { display: flex; align-items: center; gap: 12px; margin: 14px 0 12px; padding: 14px 16px; text-decoration: none; color: var(--ink); }
+.wl-import-ic { flex: none; width: 40px; height: 40px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--wine-soft); color: var(--wine); }
+.wl-import-t { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.wl-import-t b { font-family: var(--f-display); font-weight: 400; font-size: 1.25rem; color: var(--wine); }
+.wl-import .hero-arrow { flex: none; color: var(--wine-ink); }
+#wlText { min-height: 200px; font-size: 1rem; line-height: 1.4; }
+.wl-file { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin: 4px 0 8px; border: 1px dashed var(--edge); border-radius: var(--r-sm); }
+.wl-file span { flex: 1; overflow-wrap: anywhere; }
+.wl-file .link { min-height: 44px; color: var(--danger); font-weight: 600; }
+.wl-review { margin-bottom: 8px; }
+.wl-pick { display: flex; align-items: flex-start; gap: 12px; width: 100%; margin: 0; padding: 14px; text-align: left; font: inherit; color: var(--ink); cursor: pointer; }
+.wl-pick .wc-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.wl-pick .wc-name { font-family: var(--f-display); font-weight: 400; font-size: 1.2rem; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; }
+.wl-pick:not(.on) { box-shadow: none; border-style: dashed; background: transparent; }
+.wl-pick:not(.on) .wc-main { opacity: .6; }
+.wl-box { flex: none; width: 26px; height: 26px; margin-top: 2px; border-radius: 6px; border: 1.5px solid var(--edge); display: inline-flex; align-items: center; justify-content: center; color: var(--wine-ink); }
+.wl-pick.on .wl-box { background: var(--wine); border-color: var(--wine); }
+.wl-other { margin: 14px 0; }
+.wl-other summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-family: var(--f-italic); font-style: italic; color: var(--muted); }
+.wl-other .wl-pick .wc-name { font-family: var(--f-body); font-size: 0.9375rem; }
+.wl-actions { position: sticky; bottom: calc(8px + var(--safe-bottom)); padding-top: 8px; background: linear-gradient(transparent, var(--bg) 30%); }
+.btn[disabled] { opacity: .5; cursor: default; }

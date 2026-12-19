@@ -2,7 +2,8 @@ import { db, uid, addMedia, requestPersistence } from './db.js';
 import { METHODS, getMethod, getLevel, fieldsFor } from './methods/index.js';
 import { generateNote, wineTitle, formatScore } from './note.js';
 import { guess, explain } from './guess.js';
-import { scanLabel, testKey } from './scan.js';
+import { scanLabel, testKey, readWineList } from './scan.js';
+import { parseLocal, fileToText, fileKind } from './winelist.js';
 import { icon, engraving } from './icons.js';
 import { homeHero, fleuron, tasteGlass } from './plate.js';
 import * as sync from './sync.js';
@@ -551,7 +552,7 @@ function wineCard(w, i, event, { by, editing, ordered }) {
     </div>`;
 }
 function wineList(event, wines) {
-  if (!wines.length) return `<div class="empty"><p><b>No wines yet.</b></p><p class="muted">Tap a style below to add wine 1. Add them in the order you'll taste them.</p></div>`;
+  if (!wines.length) return `<div class="empty"><p><b>No wines yet.</b></p><p class="muted">Got the list as a message or file? Use <b>Add wine list</b>. Or tap a style below to add wine 1. Add them in the order you'll taste them.</p></div>`;
   const by = GROUPS.some(([k]) => k === settings.listGroup) ? settings.listGroup : 'order';
   const editing = ui.editList === event.id;
   const ordered = by === 'order';
@@ -589,6 +590,7 @@ async function viewEvent(id) {
       ? `<a class="hero" href="#/wine/${nextW.id}"><span><span class="small">${doneN} of ${wines.length} tasted</span><b>Taste wine ${wines.indexOf(nextW) + 1}</b></span><span class="hero-arrow">›</span></a>`
       : `<div class="hero done"><span><span class="small">All ${wines.length} tasted</span><b>See the standings</b></span><button class="hero-arrow" data-act="eventTab" data-tab="standings" aria-label="Standings">›</button></div>`) : '';
     body = hero + wineList(event, wines);
+    body += `<a class="card wl-import" href="#/event/${id}/list"><span class="wl-import-ic">${icon('quill', 22)}</span><span class="wl-import-t"><b>Add wine list</b><span class="muted small">Paste the message or attach the file you were sent. The wines are picked out for you.</span></span><span class="hero-arrow" aria-hidden="true">›</span></a>`;
     body += `<div class="card quick-add"><div class="srow-label">Quick add <span class="muted small">· tap a style, wine ${wines.length + 1} is added</span></div>${styleTiles({}, 'quickAdd')}<div class="muted tiny">Label photo and details can be added later${event.blind ? ' or at the reveal' : ''}.</div></div>`;
     body += `<a class="fab" href="#/event/${id}/add">+ Add with label</a>`;
   } else if (tab === 'standings') {
@@ -653,6 +655,55 @@ function labelBlock(obj, label, kind, hide) {
     </div>`;
 }
 
+
+// ---------- Add wine list: paste a message or attach a file, pick out the wines, add them in order
+const WL_ACCEPT = '.txt,.md,.csv,.rtf,.html,.htm,.docx,.odt,.pdf,text/*,application/pdf,image/*';
+function wlRow(r, i) {
+  const meta = [r.vintage ? `<span class="wc-yr">${esc(r.vintage)}</span>` : '', r.colour ? esc(styleLabel(r)) : '', esc(r.grapes || '')].filter(Boolean).join(' · ');
+  const title = r.name || r.producer;
+  return `<button type="button" class="card wl-pick${r.keep ? ' on' : ''}" data-act="wlToggle" data-i="${i}" aria-pressed="${!!r.keep}">
+      <span class="wl-box">${r.keep ? icon('check', 18) : ''}</span>
+      <span class="wc-main">${r.name && r.producer ? `<span class="wc-prod">${esc(r.producer)}</span>` : ''}<span class="wc-name">${esc(title)}</span>${meta ? `<span class="wc-meta"><span class="dot dot-${r.colour || 'none'}"></span>${meta}</span>` : ''}</span>
+    </button>`;
+}
+async function viewWineListImport(eventId) {
+  const event = await db.get('events', eventId);
+  const back = `#/event/${eventId}`;
+  if (!event) return shell('<p class="muted center">Event not found.</p>', { title: 'Add wine list', back: '#/events' });
+  if (!ui.wl || ui.wl.eventId !== eventId) ui.wl = { eventId, text: '' };
+  const s = ui.wl;
+  if (s.rows) {
+    const existing = (await db.byIndex('wines', 'eventId', eventId)).length;
+    const wines = s.rows.map((r, i) => [r, i]).filter(([r]) => r.wine);
+    const other = s.rows.map((r, i) => [r, i]).filter(([r]) => !r.wine);
+    const n = s.rows.filter((r) => r.keep).length;
+    return shell(`
+      ${s.note ? `<p class="note-box">${esc(s.note)}</p>` : ''}
+      <p class="wl-hint">Found ${plural(wines.length, 'wine')}${s.via === 'ai' ? ' with AI' : ''}. Untick anything that isn't one. They are added in this order${existing ? `, after your ${plural(existing, 'wine')}` : ''}, and you can drag them into a new order later.</p>
+      ${event.blind ? '<p class="note-box">Blind event: names stay hidden in the list until you reveal each wine.</p>' : ''}
+      <div class="wl wl-review">${wines.map(([r, i]) => wlRow(r, i)).join('') || '<p class="muted">No wines found. Tick any of the lines below that are wines.</p>'}</div>
+      ${other.length ? `<details class="wl-other"${!wines.length || s.otherOpen ? ' open' : ''}><summary>${plural(other.length, 'other line')} left out</summary><div class="wl wl-review">${other.map(([r, i]) => wlRow(r, i)).join('')}</div></details>` : ''}
+      <div class="wl-actions">
+        <button class="btn primary" data-act="wlAdd"${n ? '' : ' disabled'}>${n ? `Add ${plural(n, 'wine')}` : 'Nothing ticked'}</button>
+        <button class="btn" data-act="wlBack">Back to the text</button>
+      </div>
+    `, { title: 'Add wine list', back });
+  }
+  const f = s.file;
+  return shell(`
+    <p class="wl-hint">Paste the message with the wines, or attach the file you were sent (PDF, Word, text${apiKey ? ' or a photo' : ''}). Greetings, times, prices and other text are left out.</p>
+    <label class="block-label">The list<textarea id="wlText" rows="10" placeholder="Paste the list here…">${esc(s.text || '')}</textarea></label>
+    <div class="row2 label-pick">
+      <button class="btn" type="button" data-act="wlPaste">Paste</button>
+      <label class="btn">${icon('plus', 18)} Attach file<input type="file" accept="${WL_ACCEPT}" hidden data-act-change="wlFile"></label>
+    </div>
+    ${f ? `<div class="wl-file">${icon(f.kind === 'image' ? 'camera' : 'quill', 18)}<span>${esc(f.name)}</span><button class="link" data-act="wlClearFile">Remove</button></div>` : ''}
+    ${s.error ? `<p class="note-box">${esc(s.error)}</p>` : ''}
+    ${s.busy ? `<p class="scan-status"><span class="spin"></span> ${apiKey ? 'Reading the list with AI…' : 'Reading the list…'}</p>`
+      : `<button class="btn primary" data-act="wlParse">Find the wines</button>`}
+    <p class="muted small">${apiKey ? 'Read with AI, using your Anthropic key.' : `Read on this device. <a href="#/settings">Add your Anthropic API key</a> for better results and to read PDFs and photos.`}</p>
+  `, { title: 'Add wine list', back });
+}
 
 let draftWine = null;
 async function viewAddWine(eventId, wineId) {
@@ -1457,6 +1508,7 @@ async function route() {
     else if (p[0] === 'event' && p[1] === 'new') html = await viewEventForm();
     else if (p[0] === 'event' && p[2] === 'edit') html = await viewEventForm(p[1]);
     else if (p[0] === 'event' && p[2] === 'add') html = await viewAddWine(p[1]);
+    else if (p[0] === 'event' && p[2] === 'list') html = await viewWineListImport(p[1]);
     else if (p[0] === 'event' && p[2] === 'wine' && p[4] === 'edit') html = await viewAddWine(p[1], p[3]);
     else if (p[0] === 'event') html = await viewEvent(p[1]);
     else if (p[0] === 'wine') html = await viewWine(p[1]);
@@ -1601,6 +1653,62 @@ const actions = {
     await withWine((w) => apply(w), false);
     ui.scrollNext = 'style';
     rerender();
+  },
+  async wlPaste() {
+    try {
+      const t = await navigator.clipboard.readText();
+      if (!t) { toast('The clipboard is empty'); return; }
+      ui.wl.text = (ui.wl.text && ui.wl.text.trim() ? ui.wl.text.replace(/\s*$/, '\n') : '') + t;
+      rerender();
+    } catch (e) { toast('Tap and hold in the box, then choose Paste'); $app.querySelector('#wlText')?.focus(); }
+  },
+  async wlClearFile() { ui.wl.file = null; ui.wl.error = ''; rerender(); },
+  async wlParse() {
+    const s = ui.wl;
+    const ta = $app.querySelector('#wlText');
+    if (ta) s.text = ta.value;
+    const text = (s.text || '').trim();
+    if (!text && !s.file) { toast('Paste the list or attach a file first'); return; }
+    if (!apiKey && s.file && !text) { s.error = 'Reading PDFs and photos needs AI. Add your Anthropic API key in Settings, or open the file, copy the text and paste it here.'; rerender(); return; }
+    s.busy = true; s.error = ''; s.note = ''; rerender();
+    let rows = null;
+    try {
+      if (apiKey) {
+        try {
+          rows = await readWineList(s.file ? { file: s.file.blob, kind: s.file.kind, text } : { text }, apiKey);
+          s.via = 'ai';
+        } catch (err) {
+          if (!text) throw err;
+          rows = parseLocal(text); s.via = 'local';
+          s.note = `${err.message} The text was read on this device instead, so check the list.`;
+        }
+      } else { rows = parseLocal(text); s.via = 'local'; }
+      if (!rows.length) throw new Error('No wines found in this text. Check it is the right list, or add the wines one by one.');
+      for (const r of rows) r.keep = r.wine;
+      s.rows = rows;
+    } catch (err) { s.error = err.message; }
+    s.busy = false;
+    rerender();
+  },
+  async wlToggle(el) { const r = ui.wl.rows[+el.dataset.i]; r.keep = !r.keep; rerender(); },
+  async wlBack() { ui.wl.rows = null; ui.wl.note = ''; rerender(); },
+  async wlAdd() {
+    const s = ui.wl;
+    const eventId = s.eventId;
+    const pick = s.rows.filter((r) => r.keep);
+    if (!pick.length) return;
+    const base = (await db.byIndex('wines', 'eventId', eventId)).length;
+    const now = Date.now();
+    for (const [i, r] of pick.entries()) {
+      const w = { id: uid(), eventId, colour: r.colour || '', type: r.type || 'still', sweet: !!r.sweet, order: base + i, createdAt: now + i, saved: true };
+      for (const k of ['producer', 'name', 'vintage', 'region', 'country', 'grapes']) if (r[k]) w[k] = r[k];
+      if (!w.name && !w.producer) w.name = r.line;
+      await db.put('wines', w);
+    }
+    ui.wl = null;
+    ui.eventTab[eventId] = 'wines';
+    toast(`${plural(pick.length, 'wine')} added`);
+    go(`#/event/${eventId}`);
   },
   async quickAdd(el) {
     const eventId = currentEventId();
@@ -1918,6 +2026,29 @@ const changeActions = {
   async showTannin(el) { await withWine((w, t) => { t.showTannin = el.checked; }); },
   async autoScan(el) { settings.autoScan = el.checked; await saveSettings(); },
   async currency(el) { settings.currency = el.value.trim(); await saveSettings(); },
+  async wlFile(el) {
+    const f = el.files && el.files[0];
+    el.value = '';
+    if (!f || !ui.wl) return;
+    const s = ui.wl;
+    const ta = $app.querySelector('#wlText');
+    if (ta) s.text = ta.value;
+    s.error = '';
+    const kind = fileKind(f);
+    if (kind === 'text') {
+      try {
+        const t = (await fileToText(f)).trim();
+        if (!t) throw new Error('No text found in this file.');
+        s.text = (s.text && s.text.trim() ? s.text.replace(/\s*$/, '\n') : '') + t;
+        toast(`Read ${f.name}`);
+      } catch (err) { s.error = err.message; }
+    } else if (kind === 'pdf' || kind === 'image') {
+      s.file = { name: f.name || (kind === 'image' ? 'Photo' : 'PDF'), kind, blob: f };
+      if (!apiKey) s.error = 'Reading PDFs and photos needs AI. Add your Anthropic API key in Settings, or open the file, copy the text and paste it here.';
+    } else if (kind === 'old') s.error = 'Old Word (.doc) and Pages files can\'t be read here. Open the file, copy the text and paste it, or save it as PDF or .docx.';
+    else s.error = 'This kind of file can\'t be read. Copy the text and paste it instead.';
+    rerender();
+  },
 };
 
 // ---------------------------------------------------------------- wine list gestures
@@ -2040,6 +2171,8 @@ document.addEventListener('click', (e) => {
   actions[el.dataset.act](el);
 });
 
+document.addEventListener('toggle', (e) => { if (ui.wl && e.target.classList && e.target.classList.contains('wl-other')) ui.wl.otherOpen = e.target.open; }, true);
+
 document.addEventListener('change', async (e) => {
   const el = e.target;
   if (el.dataset.actChange && changeActions[el.dataset.actChange]) return changeActions[el.dataset.actChange](el);
@@ -2058,6 +2191,7 @@ document.addEventListener('input', async (e) => {
     if (box) box.innerHTML = searchResults(fid, el.value, w, t, getLevel(t.methodId, t.levelId));
     return;
   }
+  if (el.id === 'wlText') { if (ui.wl) ui.wl.text = el.value; return; }
   if (el.id === 'eventNotes') {
     const ev = await db.get('events', currentEventId());
     ev.notes = el.value; saveEventSoon(ev);
