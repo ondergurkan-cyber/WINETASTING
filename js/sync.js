@@ -89,13 +89,28 @@ async function startSession(s) {
   await syncNow();
 }
 
+// Is "Continue with Google" switched on in Supabase (Authentication → Sign In / Providers → Google)?
+export async function googleEnabled() {
+  const r = await call('/auth/v1/settings', { auth: false });
+  return !!(r && r.external && r.external.google);
+}
+
+// Sign in with Google: the whole page goes to Google and comes back to the app with the session in the
+// URL, read by fromEmailLink(). A full-page redirect (not a popup) so it also works from the home screen.
+// Google gives the same account as email + password when the email address is the same.
+export function signInWithGoogle() {
+  const back = location.origin + location.pathname;
+  location.assign(URL_ + '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(back));
+}
+
 // Email for a new password. The link opens the app (Supabase: Authentication → URL Configuration → Site URL).
 export async function resetPassword(email) {
   const back = location.origin + location.pathname;
   await call('/auth/v1/recover?redirect_to=' + encodeURIComponent(back), { method: 'POST', body: { email }, auth: false });
 }
 
-// A link from a Supabase email (password reset or email confirmation) lands here with the session in the URL.
+// A link from a Supabase email (password reset or email confirmation), or the way back from Google,
+// lands here with the session in the URL.
 // Returns 'recovery', 'signin', an error message, or '' when the URL holds nothing for us.
 export async function fromEmailLink() {
   const h = location.hash.replace(/^#\/?/, '');

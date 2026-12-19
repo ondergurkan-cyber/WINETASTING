@@ -56,3 +56,24 @@ yaz ve **Save**. Sonra uygulamada **Settings → Your devices → Forgot passwor
 
 Panelden de yapılabilir: **Authentication → Users**, kullanıcının satırındaki **⋯** menüsü.
 Ya da kullanıcıyı silip **Add user → Create new user** ile (**Auto Confirm User** işaretli) yeniden oluştur.
+
+## Google ile giriş
+Uygulamadaki **Continue with Google** düğmesi için bir kez:
+
+1. **Google Cloud Console** → https://console.cloud.google.com → yeni bir proje aç (ör. "VinoKit").
+2. **APIs & Services → OAuth consent screen** (yeni arayüzde **Google Auth Platform → Branding**):
+   uygulama adı ve e-posta yaz, **Audience** olarak **External** seç, kendi Gmail adresini **Test users**'a ekle
+   (ya da **Publish app** de; yalnızca e-posta ve ad istendiği için Google incelemesi gerekmez).
+3. **Credentials → Create credentials → OAuth client ID** (ya da **Clients → Create client**):
+   - Application type: **Web application**
+   - Authorized JavaScript origins: `https://ondergurkan-cyber.github.io`
+   - Authorized redirect URIs: `https://rpetqdptzdzrmvpwxdvi.supabase.co/auth/v1/callback`
+   - **Create** → çıkan **Client ID** ve **Client secret**'ı kopyala.
+4. **Supabase → Authentication → Sign In / Providers → Google**: aç, Client ID ve Client secret'ı yapıştır, **Save**.
+5. **Supabase → Authentication → URL Configuration → Redirect URLs**: `https://ondergurkan-cyber.github.io/WINETASTING/`
+   ekli değilse ekle (Site URL zaten bu ise şart değil).
+
+Notlar:
+- Google hesabının e-postası mevcut hesabınla aynıysa Supabase ikisini **aynı hesaba** bağlar; verilerin aynı kalır.
+- 6. adımda **Allow new users to sign up**'ı kapattıysan ve Google girişi hata verirse, ilk Google girişi için kısa süre aç.
+- Client secret'ı yalnızca Supabase paneline yaz; uygulamaya ya da GitHub'a koyma.

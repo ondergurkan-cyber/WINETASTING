@@ -69,6 +69,8 @@ function ask(message, okLabel = 'OK') {
 async function saveSettings() { await db.setKV('settings', settings); }
 
 const go = (hash) => { location.hash = hash; };
+// Google's own "G" mark: Google's sign-in branding rules ask for it, in its own colours, on the button.
+const GOOGLE_G = '<svg class="g-mark" viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
 
 // Debounced wine saving while tasting.
 let saveTimer, pendingWine;
@@ -1459,8 +1461,10 @@ function syncSection() {
   if (!x.signedIn) return `
     <section class="set-sec sync-sec" id="sync">
       <h2>Your devices</h2>
-      <p class="muted small">Sign in on each iPhone, iPad and computer with the same email and password. Events, wines, cellar, merchants, photos and settings then stay the same everywhere. It keeps working without signal and catches up when you are back online. What is already on this device is added to your account, nothing is lost. Your API key stays on each device.</p>
+      <p class="muted small">Sign in on each iPhone, iPad and computer with the same Google account, or the same email and password. Events, wines, cellar, merchants, photos and settings then stay the same everywhere. It keeps working without signal and catches up when you are back online. What is already on this device is added to your account, nothing is lost. Your API key stays on each device.</p>
       ${x.message ? `<p class="small sync-warn">${esc(x.message)}</p>` : ''}
+      <button class="btn google-btn" data-act="signInGoogle">${GOOGLE_G}<span>Continue with Google</span></button>
+      <p class="or-rule"><span>or with email</span></p>
       <label class="block-label">Email<input id="syncEmail" type="email" value="${attr(ui.syncEmail || '')}" autocomplete="username" autocapitalize="off" spellcheck="false" inputmode="email"></label>
       <label class="block-label">Password<input id="syncPass" type="password" autocomplete="current-password" minlength="6"></label>
       <div class="row2"><button class="btn primary" data-act="signIn">Sign in</button><button class="btn" data-act="signUp">Create account</button></div>
@@ -1939,6 +1943,14 @@ const actions = {
     await db.clearAll(); settings = { ...DEFAULT_SETTINGS, customLexicon: [] }; apiKey = ''; go('#/'); rerender();
   },
   async signIn() { await account('in'); },
+  async signInGoogle() {
+    if (!navigator.onLine) { toast('No connection. Try again when online.'); return; }
+    try {
+      if (!(await sync.googleEnabled())) { toast('Google sign-in is not switched on for this app yet. Use email and password for now.'); return; }
+    } catch (e) { toast(/fetch|network|load failed/i.test(e.message || '') ? "Can't reach the sync server. Try again later." : authMessage(e)); return; }
+    toast('Opening Google…');
+    sync.signInWithGoogle();
+  },
   async forgotPassword() {
     const email = (document.getElementById('syncEmail').value || '').trim();
     if (!email) { toast('Type your email above first.'); return; }
@@ -1987,13 +1999,13 @@ function authMessage(e) {
   return m;
 }
 
-// Links in Supabase emails (new password, confirm email) open the app with the session in the URL.
+// Links in Supabase emails (new password, confirm email) and the way back from Google open the app with the session in the URL.
 async function emailLink() {
   const link = await sync.fromEmailLink();
   if (!link) return false;
   if (link === 'recovery') ui.recovery = true;
   else if (link === 'signin') setTimeout(() => toast('Signed in. Your devices now share data.'), 300);
-  else setTimeout(() => toast('That email link did not work: ' + link), 300);
+  else setTimeout(() => toast('Sign-in did not work: ' + link), 300);
   return true;
 }
 

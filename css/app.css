@@ -731,6 +731,11 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .sync-card .sync-mark { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; flex: none; border-radius: 50%; background: var(--sunk); }
 .sync-sec .btn .ic { vertical-align: -3px; }
 .sync-warn { color: var(--danger); }
+.google-btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 48px; margin: 4px 0 0; background: #fff; color: #1f1f1f; border-color: #747775; font-weight: 600; }
+.google-btn:active { background: #f2f2f2; }
+.google-btn .g-mark { flex: none; }
+.or-rule { display: flex; align-items: center; gap: 12px; margin: 16px 0 6px; color: var(--muted); font-size: .75rem; text-transform: uppercase; letter-spacing: .14em; }
+.or-rule::before, .or-rule::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
 .link-btn { display: block; margin: 10px auto 0; background: none; border: 0; box-shadow: none; color: var(--wine); text-decoration: underline; text-underline-offset: 3px; min-height: 44px; }
 
 /* ---------- Home: the whole book on one page */
