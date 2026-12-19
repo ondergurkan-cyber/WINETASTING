@@ -121,6 +121,7 @@ function syncInfo(x = sync.state()) {
   if (!x.signedIn) return { cls: 'out', label: 'Not syncing. Sign in to share data across your devices.' };
   if (x.status === 'syncing') return { cls: 'busy', label: x.progress || 'Syncing…' };
   if (x.status === 'offline') return { cls: 'wait', label: x.pending ? `Offline. ${x.pending} change${x.pending === 1 ? '' : 's'} will sync when you are back online.` : 'Offline. Changes will sync when you are back online.' };
+  if (x.status === 'unreachable') return { cls: 'err', label: `Can't reach the sync server. Your internet works; the server may be paused or down.${x.pending ? ` ${x.pending} change${x.pending === 1 ? ' is' : 's are'} safe on this device and will sync later.` : ' Everything stays safe on this device.'}` };
   if (x.status === 'error') return { cls: 'err', label: 'Sync problem: ' + (x.message || 'unknown') };
   if (x.pending) return { cls: 'wait', label: `${x.pending} change${x.pending === 1 ? '' : 's'} waiting to sync` };
   return { cls: 'ok', label: x.lastSync ? 'Synced ' + ago(x.lastSync) : 'Synced' };

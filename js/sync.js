@@ -163,9 +163,11 @@ export async function syncNow() {
         set({ status: 'idle', pending: await outbox.count(), progress: '' });
         if (changed.size) remoteHook(changed);
       } catch (e) {
-        const offline = !navigator.onLine || e instanceof TypeError;
+        // No internet at all is 'offline'. Online but the request never got an answer (server paused,
+        // down or blocked) is 'unreachable', so the app doesn't claim the device is offline.
+        const status = !navigator.onLine ? 'offline' : e instanceof TypeError ? 'unreachable' : 'error';
         if (!session) break;
-        set({ status: offline ? 'offline' : 'error', message: offline ? '' : e.message, pending: await outbox.count(), progress: '' });
+        set({ status, message: status === 'error' ? e.message : '', pending: await outbox.count(), progress: '' });
         break;
       }
     } while (again && session);
