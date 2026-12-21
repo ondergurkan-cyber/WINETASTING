@@ -912,19 +912,30 @@ function quickPicks(w, level) {
   return out;
 }
 
+// Clusters that fit the wine's colour (white / rosé / red). No colour yet, a
+// fortified wine (the tile sets red, but sherries are white) or "all colours"
+// switched on shows the whole lexicon.
+function colourFiltered(w) { return !!w.colour && w.type !== 'fortified'; }
+function lexiconFor(level, w, key) {
+  if (!colourFiltered(w) || ui.open['allcol' + key]) return level.lexicon;
+  return level.lexicon.filter((c) => c.colours.includes(w.colour));
+}
+
 function aromaPicker(f, t, w, level) {
   const sel = f.id === 'flavours' ? flavoursOf(t) : (t.values[f.id] || []);
   const key = w.id + f.id;
   const has = (c, d) => sel.some((s) => s.d === d && (s.c === c || c === 'custom' || s.c === 'custom'));
   const colour = w.colour || 'red';
   const wheelOpen = ui.open['wheel' + key];
-  const clusters = [...level.lexicon].sort((a, b) => (b.colours.includes(colour) ? 1 : 0) - (a.colours.includes(colour) ? 1 : 0));
+  const lex = lexiconFor(level, w, key);
+  const allCol = colourFiltered(w) && ui.open['allcol' + key];
+  const clusters = [...lex].sort((a, b) => (b.colours.includes(colour) ? 1 : 0) - (a.colours.includes(colour) ? 1 : 0));
   const wheel = wheelOpen ? ['primary', 'secondary', 'tertiary'].map((layer) => {
     const items = clusters.filter((c) => c.layer === layer);
     return `<div class="layer-title">${layer}</div><div class="wheel">${items.map((c) => `
         <div class="wheel-cl wl-${layer}"><div class="wheel-name">${esc(c.name)}</div>
           <div class="chips">${c.d.map((d) => `<button class="chip ${has(c.id, d) ? 'on' : ''}" data-act="descr" data-f="${f.id}" data-c="${c.id}" data-v="${attr(d)}">${esc(d)}</button>`).join('')}</div></div>`).join('')}</div>`;
-  }).join('') : '';
+  }).join('') + (colourFiltered(w) ? `<button class="link wheel-btn" data-act="allColours" data-k="${key}">${allCol ? `Show only ${esc(COLOUR_LABEL[colour].toLowerCase())} wine aromas` : 'Show aromas for all wine colours'}</button>` : '') : '';
   const picks = quickPicks(w, level);
   return `<div class="srow" data-field="${f.id}" data-empty="${sel.length ? 0 : 1}">
       <div class="srow-label">${esc(f.label.replace(' characteristics', ''))} <span class="muted small">· ${sel.length ? `${sel.length} picked` : 'pick any'}${f.id === 'flavours' && t.values.flavours === undefined && sel.length ? ', copied from the nose' : ''}</span></div>
@@ -935,7 +946,7 @@ function aromaPicker(f, t, w, level) {
       </div>
       ${!wheelOpen ? `<div class="muted tiny qp-title">Quick picks for ${esc(styleLabel(w).toLowerCase())}</div>
       <div class="qpicks">${picks.map((p) => `<button class="qp ${has(p.c, p.d) ? 'on' : ''}" data-act="descr" data-f="${f.id}" data-c="${p.c}" data-v="${attr(p.d)}">${esc(p.d)}</button>`).join('')}</div>` : ''}
-      <button class="link wheel-btn" data-act="wheel" data-k="${key}">${wheelOpen ? '‹ Back to quick picks' : `Open aroma wheel (all ${level.lexicon.length} clusters) ›`}</button>
+      <button class="link wheel-btn" data-act="wheel" data-k="${key}">${wheelOpen ? '‹ Back to quick picks' : `Open aroma wheel (${lex.length} clusters${colourFiltered(w) && !allCol ? ` for ${esc(COLOUR_LABEL[colour].toLowerCase())}` : ''}) ›`}</button>
       ${wheel}
     </div>`;
 }
@@ -947,7 +958,7 @@ function searchResults(fid, q, w, t, level) {
   const alias = { cass: 'blackcurrant', cassis: 'blackcurrant', kero: 'petrol', gas: 'petrol', oak: 'vanilla', minerality: 'wet stones', mineral: 'wet stones' };
   const seen = new Set();
   const hits = [];
-  for (const c of level.lexicon) for (const d of c.d) {
+  for (const c of lexiconFor(level, w, w.id + fid)) for (const d of c.d) {
     if ((d.includes(q) || c.name.toLowerCase().includes(q) || (alias[q] && d === alias[q]) || Object.keys(alias).some((a) => a.startsWith(q) && alias[a] === d)) && !seen.has(d)) { seen.add(d); hits.push({ c: c.id, d, cl: c.name }); }
   }
   for (const d of settings.customLexicon || []) if (d.includes(q) && !seen.has(d)) { seen.add(d); hits.push({ c: 'custom', d, cl: 'mine' }); }
@@ -1636,6 +1647,7 @@ const actions = {
   async fold(el) { ui.unfold[el.dataset.k] = false; rerender(); },
   async plusOpen(el) { ui.open['plus' + el.dataset.k] = true; rerender(); },
   async plusClose(el) { ui.open['plus' + el.dataset.k] = false; ui.plusHidden = { ...(ui.plusHidden || {}), [el.dataset.k]: true }; rerender(); },
+  async allColours(el) { ui.open['allcol' + el.dataset.k] = !ui.open['allcol' + el.dataset.k]; rerender(); },
   async wheel(el) { ui.open['wheel' + el.dataset.k] = !ui.open['wheel' + el.dataset.k]; rerender(); },
   async noteToggle() { const id = currentWineId(); ui.noteOpen = ui.noteOpen === id ? null : id; rerender(); },
   async jump(el) {
